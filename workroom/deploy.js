@@ -9,6 +9,7 @@
 //   받는 쪽:   node deploy.js --machine "집 컴퓨터" --sync <저장소 주소> --pull --schedule
 //   모든 컴퓨터가 주고받기(각자 자기 현황판): node deploy.js --machine "회사 노트북" --sync <저장소 주소> --push --pull --server
 //   --auto-rooms  방 목록 대신 세션의 프로젝트 폴더 이름으로 방을 만든다
+//   --roots "D:\AI"  그 폴더 바로 아래 폴더마다 방을 만든다 (세션이 없어도 보이고, 새 폴더도 저절로 방이 된다)
 //   --schedule    (Windows) 1분마다 받아 오도록 작업 스케줄러에 등록한다. --unschedule 로 지운다
 //   --server      이 컴퓨터 현황판 서버(server.js)를 로그인할 때 자동으로 뜨게 하고 지금 (다시) 띄운다.
 //                 서버가 떠 있는 동안 1분마다 동기화하므로 리눅스에서도 --schedule 이 필요 없다. --unserver 로 끈다
@@ -21,7 +22,7 @@ const http = require('http');
 const { execFileSync, spawn, spawnSync } = require('child_process');
 
 const TARGET = path.join(os.homedir(), '.claude', 'workroom');
-const CODE = ['hook.js', 'install-hooks.js', 'sync.js', 'server.js', 'send.js', 'acks.js', 'board.js', 'notify.js', 'statusline.js', 'keepalive.js', 'tunnel.js', 'share.js', '현황판.html', 'office3d.js', 'city-songdo.js'];
+const CODE = ['hook.js', 'rooms.js', 'install-hooks.js', 'sync.js', 'server.js', 'send.js', 'acks.js', 'board.js', 'notify.js', 'statusline.js', 'keepalive.js', 'tunnel.js', 'share.js', '현황판.html', 'office3d.js', 'city-songdo.js'];
 const TASK = 'WorkroomSync';
 const argv = process.argv.slice(2);
 const has = (flag) => argv.includes(flag);
@@ -66,6 +67,19 @@ if (has('--auto-rooms')) {
   console.log('복사: rooms.json');
 } else {
   console.log('그대로 둠: rooms.json (덮어쓰려면 --rooms)');
+}
+// --roots "D:\AI"  그 바로 아래 폴더마다 방을 만든다 (rooms.json 의 roots 에 더한다. 여럿은 ; 로). 나머지 설정은 그대로 둔다.
+if (valueOf('--roots')) {
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(rooms, 'utf8')); } catch (_) {}
+  const add = valueOf('--roots').split(';').map((p) => path.resolve(p.trim())).filter((p) => p && fs.existsSync(p));
+  const norm = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const roots = [].concat(cfg.roots || []);
+  for (const p of add) if (!roots.some((r) => norm(r) === norm(p))) roots.push(p);
+  cfg.roots = roots;
+  if (!cfg.rooms) cfg.auto = true;   // 정한 방이 없으면 그 밖의 세션은 전처럼 프로젝트 폴더 이름 방으로
+  fs.writeFileSync(rooms, JSON.stringify(cfg, null, 2) + '\n');
+  console.log('rooms.json: 폴더마다 방 만들기 →', roots.join(', ') || '(찾은 폴더 없음)');
 }
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); } catch (_) { return null; } };

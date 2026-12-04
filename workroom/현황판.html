@@ -1960,15 +1960,27 @@
     });
   }
 
+  // 세션이 아직 없는 이 컴퓨터 회의실(프로젝트 폴더)에는 '대기' 캐릭터를 한 명 앉힌다 (방이 비어 보이지 않게).
+  // 실제 세션이 그 방에 들어오면 바로 빠진다. 숫자·확인할 일·직원 명부에는 넣지 않는다.
+  function seatsFor(d) {
+    var live = {};
+    (d._all || []).forEach(function (s) { if (s.state !== 'ended' && !isFired(s.id)) live[s.room] = true; });
+    return (d.rooms || []).filter(function (r) { return !r.isOther && !r.machine && !live[r.name]; }).map(function (r) {
+      return { id: 'seat:' + r.key, synthetic: true, placeholder: true, room: r.name, title: '대기', state: 'idle',
+        stateSince: d.generatedAt || 0, updatedAt: 0, startedAt: 0, lastMessage: '', lastPrompt: '', cwd: r.path || '', folder: '', subagents: [] };
+    });
+  }
+
   function render() {
     if (!data) return;
     var now = Date.now();
     // 해고(숨김)한 직원은 현황판 어디에도 그리지 않는다 (직원 탭 '해고' 목록에만). data._all = 받은 그대로
     if (!data._all) data._all = data.sessions || [];
-    data.sessions = data._all.filter(function (s) { return !isFired(s.id); });
+    data.sessions = data._all.filter(function (s) { return !isFired(s.id); }).concat(seatsFor(data));
     var sessions = data.sessions;
     byId = {};
     data._all.forEach(function (s) { byId[s.id] = s; });
+    sessions.forEach(function (s) { if (s.placeholder) byId[s.id] = s; });
 
     // 회의 상태 파일: 의장·역할을 실제 세션과 잇고, 짝이 없는 역할(Codex 등)은 가상 인물로 만든다.
     roleOf = {};
@@ -2011,7 +2023,7 @@
     if (!ackedItems.length) showAcked = false;
     var waiting = cats.approval.length + cats.question.length;
     var used = {};
-    sessions.forEach(function (s) { if (s.state !== 'ended') used[s.room] = true; });
+    sessions.forEach(function (s) { if (s.state !== 'ended' && !s.placeholder) used[s.room] = true; });
     var roomTotal = (data.rooms || []).length;
     var staleN = function (list) { return list.filter(function (it) { return ageClass(it.t, now) === 'stale'; }).length; };
     var chips = [
@@ -2721,7 +2733,7 @@
       (sub ? '<span class="s-sub">' + esc(sub) + '</span>' : '') + '</button></li>';
   }
   function renderStaff(sessions, now) {
-    var people = sessions.filter(function (s) { return s.state !== 'ended'; });
+    var people = sessions.filter(function (s) { return s.state !== 'ended' && !s.placeholder; });
     if (!STAFF_FILTER.some(function (f) { return f[0] === staffFilter; })) staffFilter = 'all';
     var save = staffFilter;
     document.getElementById('staffSeg').innerHTML = STAFF_FILTER.map(function (f) {
@@ -3293,7 +3305,7 @@
   // 서버로 연 현황판에서만, 라운지(기타)는 폴더가 정해져 있지 않아서 안 된다.
   function renderRoomStaff() {
     var now = Date.now();
-    var people = (data && data.sessions || []).filter(function (s) { return s.room === zoomRoom && s.state !== 'ended'; }).sort(function (a, b) {
+    var people = (data && data.sessions || []).filter(function (s) { return s.room === zoomRoom && s.state !== 'ended' && !s.placeholder; }).sort(function (a, b) {
       return staffInfo(a).rank - staffInfo(b).rank || (b.stateSince || 0) - (a.stateSince || 0);
     });
     document.getElementById('roomStaffN').textContent = people.length ? people.length + '명' : '';
@@ -3592,6 +3604,7 @@
       ['상태', '<span class="pill" style="background:' + (CAT[catOf(s)] || st).color + '">' + (CAT[catOf(s)] || st).label + '</span> ' + ago(s.stateSince, now) + ' 전부터'],
       s.state === 'done' && s.askText ? ['묻는 것', esc(s.askText)] : null,
       roleOf[s.id] ? ['회의 역할', esc(roleOf[s.id])] : null,
+      s.placeholder ? ['방', esc(s.room) + ' · 아직 이 방에 세션이 없어요. 방에 들어가 <b>+ 사람 고용</b>으로 세션을 열면 이 자리에 앉아요.'] :
       s.synthetic ? ['방', esc(s.room) + ' · 회의 상태 파일 기준 (' + esc(s.agent || '에이전트') + ')'] : ['방', esc(s.room) + (s.app === 'chat' ? ' · 채팅 UI' : ' · 터미널')],
       s.cwd ? ['폴더', esc(s.cwd)] : null,
       s.git && s.git.head ? ['변경', esc(gitSheet(s.git))] : null,
@@ -3601,7 +3614,7 @@
       s.errorText ? ['오류', esc(s.errorText)] : null,
       s.tool ? ['도구', esc(s.tool)] : null,
       (s.subagents && s.subagents.length) ? ['워커', esc(s.subagents.map(function (a) { return a.type; }).join(', '))] : null,
-      [s.synthetic ? '갱신' : '시작', esc(clock(s.startedAt))],
+      s.placeholder ? null : [s.synthetic ? '갱신' : '시작', esc(clock(s.startedAt))],
       s.synthetic ? null : ['세션 ID', '<code>' + esc(s.id) + '</code>'],
       // 요청과 답변은 맨 아래에 창 폭 그대로 (답변은 전체 글, 바로 아래가 지시 보내기)
       s.lastPrompt ? ['마지막 요청', esc(s.lastPrompt), 'wide'] : null,

@@ -124,6 +124,8 @@ node workroom/deploy.js
 `~/.claude/workroom/`에 코드를 복사하고, `~/.claude/settings.json`에 현황판 훅을 추가해요. 다른 훅(예: Orca 훅)은 그대로 둬요. 그다음 `~/.claude/workroom/현황판.html`을 브라우저로 열면 돼요.
 
 - 방 목록은 `~/.claude/workroom/rooms.json`에서 바꿔요. 세션의 작업 폴더가 `paths` 아래에 있으면 그 방에 앉아요. 어느 방에도 안 맞으면 "기타" 라운지로 가요.
+- **폴더마다 방:** `node workroom/deploy.js --roots "D:\AI"` 처럼 하면 `rooms.json` 에 `"roots": ["D:\\AI"]` 가 더해져서, 그 바로 아래 폴더마다 방이 하나씩 생겨요(방 이름 = 폴더 이름). 나중에 폴더를 새로 만들어도 다음 갱신 때 방이 저절로 생기고, 세션이 없는 방에는 **대기** 캐릭터가 한 명 앉아 있어요(누르면 고용 안내, 숫자·확인할 일·직원 명부에는 안 들어가요). 방으로 만들지 않을 폴더는 `"exclude": ["영상"]` 으로 빼요. 정해 둔 `rooms` 의 방도 세션이 없어도 늘 보여요.
+- Orca 작업트리(`.git` 이 파일인 worktree)에서 연 세션은 원래 저장소 폴더 방에 앉아요 (예: `orca/workspaces/AI-news/fiddler` → `AI-news` 방).
 - 훅 빼기: `node ~/.claude/workroom/install-hooks.js --uninstall`
 
 ## 폰에서 보기 (같은 와이파이)
