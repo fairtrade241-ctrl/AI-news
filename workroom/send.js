@@ -417,7 +417,7 @@ function isDir(p) { try { return !!p && fs.statSync(p).isDirectory(); } catch (_
 function roomsConfig() { return readJson(path.join(ROOT, 'rooms.json'), {}) || {}; }
 // 방 폴더: rooms.json 의 paths → 받은 힌트(그 방 세션이 쓰던 폴더) → 이 컴퓨터에서 그 방 세션이 최근에 쓴 폴더
 function roomFolder(room, cwdHint) {
-  const r = (roomsConfig().rooms || []).find((x) => x.name === room);
+  const r = require('./rooms.js').loadRooms(path.join(ROOT, 'rooms.json')).rooms.find((x) => x.name === room);   // roots 방 포함
   const recent = (readState().sessions || []).filter((s) => !s.machine && s.room === room && s.cwd)
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).map((s) => s.cwd);
   return [].concat((r && r.paths) || [], cwdHint || [], recent).find(isDir) || '';

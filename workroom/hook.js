@@ -11,6 +11,7 @@ const ROOT = __dirname;
 const SESS_DIR = path.join(ROOT, 'sessions');
 const STATE_FILE = path.join(ROOT, 'state.js');
 const ROOMS_FILE = path.join(ROOT, 'rooms.json');
+const ROOMS_LIB = require('./rooms.js');
 const CACHE_FILE = path.join(ROOT, 'title-cache.json');
 const MEETINGS_DIR = path.join(ROOT, 'meetings');
 const MINUTES_DIR = path.join(ROOT, 'minutes');      // 회의록 원본(jsonl)과 자동 저장 회의록(md)
@@ -1058,17 +1059,9 @@ function findTranscript(sessionId) {
   return null;
 }
 
+// 방 목록: rooms.js (rooms·roots·exclude·auto)
 function loadRooms() {
-  const cfg = readJson(ROOMS_FILE, null) || {};
-  const rooms = (cfg.rooms || []).map((r, i) => ({
-    no: r.no || String((i + 1) * 10),
-    name: r.name,
-    paths: (Array.isArray(r.paths) ? r.paths : [r.paths]).filter(Boolean),
-  }));
-  const other = Object.assign({ no: '99', name: '기타' }, cfg.otherRoom || {});
-  // auto: 방 목록을 따로 정하지 않고 세션의 프로젝트 폴더(가장 바깥 git 저장소, 없으면 작업 폴더) 이름으로 방을 만든다.
-  //       rooms 를 같이 적으면 그 paths 아래 세션은 그 방이 먼저다 (하위 git 저장소를 바깥 폴더 방으로 묶을 때).
-  return { rooms, other, auto: !!cfg.auto };
+  return ROOMS_LIB.loadRooms(ROOMS_FILE);
 }
 
 function projectOf(cwd) {
@@ -1087,6 +1080,7 @@ function projectOf(cwd) {
 }
 
 function roomNameFor(cwd, R) {
+  cwd = ROOMS_LIB.canonicalCwd(cwd);   // worktree 세션은 원래 저장소 방으로
   const r = roomFor(cwd, R.rooms);
   if (r) return r.name;
   return (R.auto && projectOf(cwd)) || R.other.name;
@@ -1221,11 +1215,14 @@ function rebuild() {
   cleanupMinutes();
   let roomList;
   if (R.auto) {
-    // 방을 세션의 프로젝트 폴더에서 만든다 (일하는 세션이 있는 방만).
-    const names = [...new Set(sessions.filter((s) => s.state !== 'ended').map((s) => s.room))].sort();
-    roomList = names.map((name, i) => ({ no: String((i + 1) * 10), name, key: roomKey(name) }));
+    // 정해 둔 방·roots 방은 늘 (세션이 없어도), 그 밖의 방은 세션의 프로젝트 폴더에서 만든다 (일하는 세션이 있는 방만).
+    const fixed = rooms.map((r) => r.name);
+    const names = fixed.concat([...new Set(sessions.filter((s) => s.state !== 'ended').map((s) => s.room))].filter((n) => !fixed.includes(n)).sort());
+    const pathOf = {};
+    rooms.forEach((r) => { pathOf[r.name] = r.paths[0] || ''; });
+    roomList = names.map((name, i) => Object.assign({ no: String((i + 1) * 10), name, key: roomKey(name) }, pathOf[name] ? { path: pathOf[name] } : {}));
   } else {
-    roomList = rooms.map((r) => ({ no: r.no, name: r.name, key: roomKey(r.name) }))
+    roomList = rooms.map((r) => Object.assign({ no: r.no, name: r.name, key: roomKey(r.name) }, r.paths[0] ? { path: r.paths[0] } : {}))
       .concat([{ no: other.no, name: other.name, key: roomKey(other.name), isOther: true }]);
   }
   const remote = readRemote(now);
